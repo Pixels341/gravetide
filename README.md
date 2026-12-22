@@ -4,6 +4,10 @@ A survivors-style game for one to four players. Six levels, six bosses, six hero
 
 ## Play
 
+**In your browser:** https://pixels341.github.io/gravetide/
+
+**As a file on your computer:**
+
 1. Download [`launcher.html`](launcher.html) (open the link, then use the download button).
 2. Double-click it. Chrome, Edge or Firefox all work.
 
@@ -36,8 +40,8 @@ One player picks **Host co-op** and reads out the 4-digit code. Up to three frie
 Change something in `src/`, then:
 
 ```
-node tools/release.js        # 1.0.0 -> 1.0.1
-node tools/release.js 1.1.0  # or name the version
+node tools/release.js                        # 1.0.0 -> 1.0.1
+node tools/release.js 1.1.0 "What changed"
 ```
 
 That rebuilds, runs the network test, commits and pushes. Launchers pick it up on their next start. GitHub can take up to about five minutes to serve the new file.
