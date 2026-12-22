@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="gravetide-version" content="1.0.1">
+<meta name="gravetide-version" content="1.0.2">
 <meta name="theme-color" content="#0b1416">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -144,7 +144,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--ember)}
 <canvas id="cv"></canvas>
 <div id="ui"></div>
 <script>(()=>{'use strict';
-const VERSION='1.0.1';
+const VERSION='1.0.2';
 // 5x7 pixel font. Five column bytes per glyph, bit 0 = top row, bit 7 = descender.
 // Used twice: tools/font.js turns it into a real TTF for the menus, and the
 // renderer draws it directly for damage numbers and name tags.
@@ -2581,6 +2581,8 @@ const UI = {
   root: null, cur: null, hud: null, over: null, toastBox: null,
   init(root) { this.root = root; this.toastBox = el('div', { id: 'toasts', 'aria-live': 'polite' }); root.append(this.toastBox); document.documentElement.style.setProperty('--cursor', `url(${Atlas.url('s_skull')})`);
     addEventListener('keydown', e => this.keys(e));
+    // A held Enter or Space must not go on to press whatever button the next screen puts under it.
+    addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ') && e.target.tagName === 'BUTTON') e.preventDefault(); }, true);
     // Redrawing the lobby between press and release would swallow the click, so wait for the release.
     addEventListener('pointerdown', () => { this.press = true; }, true); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { this.press = false; if (this.late) setTimeout(() => { if (this.late && App.state === 'lobby' && this.cur && this.cur.id === 'lobby') this.lobby(); this.late = false; }, 0); }, true); },
   show(node, focus) { this.swapping = true; if (this.cur) this.cur.remove(); this.swapping = false; this.cur = node; if (node) { this.root.insertBefore(node, this.toastBox); if (focus !== false) { const f = node.querySelector('[data-first]') || node.querySelector('button:not(:disabled)'); if (f) f.focus({ preventScroll: true }); } } },
@@ -2609,7 +2611,7 @@ const UI = {
   head(title, back, extra) { return el('div', { class: 'row' }, btn('Back', back), el('h2', { class: 'grow' }, title), extra); },
   sheet(small, ...kids) { return el('div', { class: 'screen sheet' + (small ? ' small' : '') }, el('div', { class: 'in' }, kids)); },
   join(err, code = '') {
-    const input = el('input', { type: 'text', class: 'digits', maxLength: 4, inputMode: 'numeric', autocomplete: 'off', value: code, 'aria-label': '4-digit code', 'data-first': '', oninput: () => { input.value = input.value.replace(/\D/g, ''); go.disabled = input.value.length !== 4; }, onkeydown: e => { if (e.key === 'Enter' && !go.disabled) go.click(); } });
+    const input = el('input', { type: 'text', class: 'digits', maxLength: 4, inputMode: 'numeric', autocomplete: 'off', value: code, 'aria-label': '4-digit code', 'data-first': '', oninput: () => { input.value = input.value.replace(/\D/g, ''); go.disabled = input.value.length !== 4; }, onkeydown: e => { if (e.key !== 'Enter') return; e.preventDefault(); if (!go.disabled) go.click(); } });
     const go = btn('Join', () => App.join(input.value), 'btn go', { disabled: code.length !== 4 });
     this.show(this.sheet(true, this.head('Join with a code', () => App.leave()), el('p', { class: 'soft' }, 'Ask your host for the 4 digits shown in their lobby.'), el('div', { class: 'row', style: 'gap:24px' }, input, go), err ? el('p', { class: 'note bad' }, err) : null)); input.focus();
   },
@@ -2619,7 +2621,7 @@ const UI = {
   lobby() {
     if (this.press && this.cur && this.cur.id === 'lobby') { this.late = true; return; } this.late = false;
     const g = App, solo = g.role === 'solo', guest = g.role === 'guest', me = g.roster.find(p => p.slot === g.me), scroll = this.cur && this.cur.id === 'lobby' ? this.cur.scrollTop : 0, keep = this.cur && this.cur.id === 'lobby' && document.activeElement ? document.activeElement.dataset.k : null, typing = keep === 'name' ? document.activeElement.value : null;
-    const nameBox = solo ? null : el('input', { type: 'text', maxLength: 12, 'data-k': 'name', 'aria-label': 'Your name', value: typing === null ? (me ? me.name : Save.d.name) : typing, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); }, onblur: e => { if (!this.swapping) g.setName(e.target.value); } });
+    const nameBox = solo ? null : el('input', { type: 'text', maxLength: 12, 'data-k': 'name', 'aria-label': 'Your name', value: typing === null ? (me ? me.name : Save.d.name) : typing, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onblur: e => { if (!this.swapping) g.setName(e.target.value); } });
     const heroes = HERO_KEYS.map(k => { const h = HEROES[k], lock = h.unlock && Save.d.cleared < h.unlock; return btn([pix(k, 'por'), el('span', {}, h.name), lock ? el('span', { class: 'soft' }, `Clear level ${h.unlock} to unlock`) : [el('span', { class: 'weap' }, pix(WEAPONS[h.weapon].icon), WEAPONS[h.weapon].name), el('span', { class: 'soft' }, h.perk)]], () => g.setHero(k), 'pick frame' + (me && me.hero === k ? ' on' : ''), { disabled: lock, 'data-k': 'h' + k, 'aria-pressed': me && me.hero === k ? 'true' : 'false' }); });
     const levels = LEVELS.map((l, i) => { const lock = i > g.unlocked, best = Save.d.best[i], sc = el('div', { class: 'scene', style: `background-color:${l.look.base};background-image:url(${this.groundURL(i)})` }, pix(l.boss)); return btn([sc, el('span', {}, `${i + 1}. ${lock ? '???' : l.name}`), el('span', { class: 'soft' }, lock ? `Clear level ${i} first` : best ? `Best: ${best.kills} kills` : `${mmss(l.time)}, then the boss`)], () => g.setLevel(i), 'pick frame' + (g.level === i ? ' on' : ''), { disabled: lock || guest, 'data-k': 'l' + i, 'aria-pressed': g.level === i ? 'true' : 'false' }); });
     const seats = solo ? null : el('div', { class: 'party' }, [0, 1, 2, 3].map(s => { const p = g.roster.find(p => p.slot === s); return p ? el('div', { class: 'seat frame', style: `--c:var(--p${s})` }, pix(p.hero), el('div', { style: 'min-width:0' }, el('div', { class: 'nm' }, p.name), el('div', { class: 'soft' }, s === 0 ? 'Host' : s === g.me ? 'You' : HEROES[p.hero].role))) : el('div', { class: 'seat frame open' }, 'Open seat'); }));
