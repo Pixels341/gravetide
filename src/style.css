@@ -42,6 +42,8 @@ h3{font-size:16px;line-height:24px;color:var(--soft)}
 .sheet{background:rgba(8,15,17,.93)}
 .sheet>.in{width:min(1120px,100%);margin:0 auto;padding:20px clamp(14px,3vw,32px) 28px;display:flex;flex-direction:column;gap:18px;min-height:100%}
 .sheet.small>.in{width:min(640px,100%)}
+.launch{position:sticky;bottom:0;margin-top:auto;padding:10px 0;background:#0a1315;box-shadow:0 24px 0 #0a1315;z-index:1}
+#lobby>.in{padding-bottom:0}
 .code{font-size:56px;line-height:56px;letter-spacing:12px;color:var(--ember);user-select:text;-webkit-user-select:text;margin-right:-12px}
 .codebar{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:14px 20px}
 .party{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
@@ -71,6 +73,7 @@ h3{font-size:16px;line-height:24px;color:var(--soft)}
 .field{display:flex;align-items:center;gap:16px;min-height:44px}
 .field label{flex:1}
 input[type=text]{background:var(--ink);padding:8px 12px;height:44px;width:200px;box-shadow:inset 0 0 0 2px var(--line);user-select:text;-webkit-user-select:text}
+.codebar input{width:180px}
 input.digits{font-size:56px;line-height:64px;height:88px;width:236px;letter-spacing:16px;padding:8px 0 8px 24px;color:var(--ember)}
 input[type=range]{width:200px;height:44px;accent-color:var(--ember);touch-action:none}
 input[type=checkbox]{width:24px;height:24px;accent-color:var(--ember)}

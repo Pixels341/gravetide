@@ -56,7 +56,7 @@ const App = {
       const slot = [1, 2, 3].find(s => !this.roster.some(p => p.slot === s)); this.roster.push({ id: l.other, slot, name: cleanName(m.name), hero: heroOk(m.hero) ? m.hero : 'vesper', meta: meta(m.meta), link: l }); Snd.play('ok'); return this.syncLobby();
     }
     if (!p) return;
-    if (m.t === 'hero' && heroOk(m.hero) && this.state === 'lobby') { p.hero = m.hero; this.syncLobby(); } else if (m.t === 'meta') p.meta = meta(m.meta);
+    if (m.t === 'hero' && heroOk(m.hero) && this.state === 'lobby') { p.hero = m.hero; this.syncLobby(); } else if (m.t === 'name' && this.state === 'lobby') { p.name = cleanName(m.name); this.syncLobby(); } else if (m.t === 'meta') p.meta = meta(m.meta);
     else if (m.t === 'pick' && this.sim) { this.sim.pick(p.id, m.i | 0); this.tellWaiting(); } else if (m.t === 'reroll' && this.sim && this.sim.reroll(p.id)) this.offer(this.sim.players.find(q => q.id === p.id));
   },
   dropGuest(id) { const p = this.roster.find(p => p.id === id); if (!p) return; this.roster = this.roster.filter(q => q !== p); UI.toast(`${p.name} left`); Net.all({ t: 'toast', text: `${p.name} left` }); if (this.sim) { this.sim.removePlayer(id); this.tellWaiting(); } if (this.state === 'lobby') this.syncLobby(); else this.syncRoster(); },
@@ -64,6 +64,7 @@ const App = {
   syncRoster() { for (const p of this.roster) if (p.link) p.link.send({ t: 'roster', players: this.pub() }); },
   syncLobby() { for (const p of this.roster) if (p.link) p.link.send({ t: 'lobby', players: this.pub(), level: this.level, unlocked: this.unlocked, you: p.slot }); if (this.state === 'lobby' && !(UI.cur && UI.cur.id === 'shop')) UI.lobby(); },
   setHero(k) { Save.d.hero = k; Save.write(); const p = this.roster.find(p => p.slot === this.me); if (p) p.hero = k; if (this.role === 'guest') { Net.all({ t: 'hero', hero: k }); UI.lobby(); } else this.syncLobby(); },
+  setName(n) { n = cleanName(n); if (n === Save.d.name && this.roster.some(p => p.slot === this.me && p.name === n)) return; Save.d.name = n; Save.write(); const p = this.roster.find(p => p.slot === this.me); if (p) p.name = n; if (this.role === 'guest') Net.all({ t: 'name', name: n }); else this.syncLobby(); },
   setLevel(i) { this.level = i; this.syncLobby(); },
   metaChanged() { const p = this.roster.find(p => p.slot === this.me); if (p) p.meta = { ...Save.d.meta }; if (this.role === 'guest') Net.all({ t: 'meta', meta: Save.d.meta }); },
   leave(msg) { Net.close(); this.reset(); this.roster = []; this.role = 'solo'; this.state = 'menu'; Snd.music('menu'); this.demo(); UI.menu(typeof msg === 'string' ? msg : null); },

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="gravetide-version" content="1.0.0">
+<meta name="gravetide-version" content="1.0.1">
 <meta name="theme-color" content="#0b1416">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -54,6 +54,8 @@ h3{font-size:16px;line-height:24px;color:var(--soft)}
 .sheet{background:rgba(8,15,17,.93)}
 .sheet>.in{width:min(1120px,100%);margin:0 auto;padding:20px clamp(14px,3vw,32px) 28px;display:flex;flex-direction:column;gap:18px;min-height:100%}
 .sheet.small>.in{width:min(640px,100%)}
+.launch{position:sticky;bottom:0;margin-top:auto;padding:10px 0;background:#0a1315;box-shadow:0 24px 0 #0a1315;z-index:1}
+#lobby>.in{padding-bottom:0}
 .code{font-size:56px;line-height:56px;letter-spacing:12px;color:var(--ember);user-select:text;-webkit-user-select:text;margin-right:-12px}
 .codebar{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:14px 20px}
 .party{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
@@ -83,6 +85,7 @@ h3{font-size:16px;line-height:24px;color:var(--soft)}
 .field{display:flex;align-items:center;gap:16px;min-height:44px}
 .field label{flex:1}
 input[type=text]{background:var(--ink);padding:8px 12px;height:44px;width:200px;box-shadow:inset 0 0 0 2px var(--line);user-select:text;-webkit-user-select:text}
+.codebar input{width:180px}
 input.digits{font-size:56px;line-height:64px;height:88px;width:236px;letter-spacing:16px;padding:8px 0 8px 24px;color:var(--ember)}
 input[type=range]{width:200px;height:44px;accent-color:var(--ember);touch-action:none}
 input[type=checkbox]{width:24px;height:24px;accent-color:var(--ember)}
@@ -141,7 +144,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--ember)}
 <canvas id="cv"></canvas>
 <div id="ui"></div>
 <script>(()=>{'use strict';
-const VERSION='1.0.0';
+const VERSION='1.0.1';
 // 5x7 pixel font. Five column bytes per glyph, bit 0 = top row, bit 7 = descender.
 // Used twice: tools/font.js turns it into a real TTF for the menus, and the
 // renderer draws it directly for damage numbers and name tags.
@@ -2577,8 +2580,10 @@ const itemInfo = o => {
 const UI = {
   root: null, cur: null, hud: null, over: null, toastBox: null,
   init(root) { this.root = root; this.toastBox = el('div', { id: 'toasts', 'aria-live': 'polite' }); root.append(this.toastBox); document.documentElement.style.setProperty('--cursor', `url(${Atlas.url('s_skull')})`);
-    addEventListener('keydown', e => this.keys(e)); },
-  show(node, focus) { if (this.cur) this.cur.remove(); this.cur = node; if (node) { this.root.insertBefore(node, this.toastBox); if (focus !== false) { const f = node.querySelector('[data-first]') || node.querySelector('button:not(:disabled)'); if (f) f.focus({ preventScroll: true }); } } },
+    addEventListener('keydown', e => this.keys(e));
+    // Redrawing the lobby between press and release would swallow the click, so wait for the release.
+    addEventListener('pointerdown', () => { this.press = true; }, true); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { this.press = false; if (this.late) setTimeout(() => { if (this.late && App.state === 'lobby' && this.cur && this.cur.id === 'lobby') this.lobby(); this.late = false; }, 0); }, true); },
+  show(node, focus) { this.swapping = true; if (this.cur) this.cur.remove(); this.swapping = false; this.cur = node; if (node) { this.root.insertBefore(node, this.toastBox); if (focus !== false) { const f = node.querySelector('[data-first]') || node.querySelector('button:not(:disabled)'); if (f) f.focus({ preventScroll: true }); } } },
   overlay(node) { if (this.over) this.over.remove(); this.over = node; if (node) this.root.insertBefore(node, this.toastBox); },
   keys(e) { // arrow keys walk the buttons of whatever is on top
     const top = this.over || this.cur; if (!top || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) || (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox')) return;
@@ -2612,14 +2617,16 @@ const UI = {
 
   // ------------------------------------------------------------ solo setup and co-op lobby
   lobby() {
-    const g = App, solo = g.role === 'solo', guest = g.role === 'guest', me = g.roster.find(p => p.slot === g.me), scroll = this.cur && this.cur.id === 'lobby' ? this.cur.scrollTop : 0, keep = this.cur && this.cur.id === 'lobby' && document.activeElement ? document.activeElement.dataset.k : null;
+    if (this.press && this.cur && this.cur.id === 'lobby') { this.late = true; return; } this.late = false;
+    const g = App, solo = g.role === 'solo', guest = g.role === 'guest', me = g.roster.find(p => p.slot === g.me), scroll = this.cur && this.cur.id === 'lobby' ? this.cur.scrollTop : 0, keep = this.cur && this.cur.id === 'lobby' && document.activeElement ? document.activeElement.dataset.k : null, typing = keep === 'name' ? document.activeElement.value : null;
+    const nameBox = solo ? null : el('input', { type: 'text', maxLength: 12, 'data-k': 'name', 'aria-label': 'Your name', value: typing === null ? (me ? me.name : Save.d.name) : typing, onkeydown: e => { if (e.key === 'Enter') e.target.blur(); }, onblur: e => { if (!this.swapping) g.setName(e.target.value); } });
     const heroes = HERO_KEYS.map(k => { const h = HEROES[k], lock = h.unlock && Save.d.cleared < h.unlock; return btn([pix(k, 'por'), el('span', {}, h.name), lock ? el('span', { class: 'soft' }, `Clear level ${h.unlock} to unlock`) : [el('span', { class: 'weap' }, pix(WEAPONS[h.weapon].icon), WEAPONS[h.weapon].name), el('span', { class: 'soft' }, h.perk)]], () => g.setHero(k), 'pick frame' + (me && me.hero === k ? ' on' : ''), { disabled: lock, 'data-k': 'h' + k, 'aria-pressed': me && me.hero === k ? 'true' : 'false' }); });
     const levels = LEVELS.map((l, i) => { const lock = i > g.unlocked, best = Save.d.best[i], sc = el('div', { class: 'scene', style: `background-color:${l.look.base};background-image:url(${this.groundURL(i)})` }, pix(l.boss)); return btn([sc, el('span', {}, `${i + 1}. ${lock ? '???' : l.name}`), el('span', { class: 'soft' }, lock ? `Clear level ${i} first` : best ? `Best: ${best.kills} kills` : `${mmss(l.time)}, then the boss`)], () => g.setLevel(i), 'pick frame' + (g.level === i ? ' on' : ''), { disabled: lock || guest, 'data-k': 'l' + i, 'aria-pressed': g.level === i ? 'true' : 'false' }); });
     const seats = solo ? null : el('div', { class: 'party' }, [0, 1, 2, 3].map(s => { const p = g.roster.find(p => p.slot === s); return p ? el('div', { class: 'seat frame', style: `--c:var(--p${s})` }, pix(p.hero), el('div', { style: 'min-width:0' }, el('div', { class: 'nm' }, p.name), el('div', { class: 'soft' }, s === 0 ? 'Host' : s === g.me ? 'You' : HEROES[p.hero].role))) : el('div', { class: 'seat frame open' }, 'Open seat'); }));
-    const code = solo ? null : el('div', { class: 'codebar frame' }, el('div', {}, el('h3', {}, 'Lobby code'), el('div', { class: 'code' }, g.code || '····')), el('p', { class: 'soft grow', style: 'min-width:220px' }, guest ? `You are in ${g.roster[0] ? g.roster[0].name : 'the host'}'s lobby.` : 'Friends choose Join with a code on their start menu and type these digits.'), guest ? null : btn('Copy code', e => { const b = e.currentTarget; navigator.clipboard && navigator.clipboard.writeText(g.code).then(() => { b.textContent = 'Copied'; }).catch(() => {}); }));
+    const code = solo ? null : el('div', { class: 'codebar frame' }, el('div', {}, el('h3', {}, 'Lobby code'), el('div', { class: 'code' }, g.code || '····')), el('p', { class: 'soft grow', style: 'min-width:220px' }, guest ? `You are in ${g.roster[0] ? g.roster[0].name : 'the host'}'s lobby.` : 'Friends choose Join with a code on their start menu and type these digits.'), el('div', {}, el('h3', {}, 'Your name'), nameBox), guest ? null : btn('Copy code', e => { const b = e.currentTarget; navigator.clipboard && navigator.clipboard.writeText(g.code).then(() => { b.textContent = 'Copied'; }).catch(() => {}); }));
     const s = this.sheet(false, this.head(solo ? 'Solo run' : 'Co-op lobby', () => g.leave(), el('div', { class: 'row' }, this.purse(), btn('Upgrades', () => this.shop(() => { this.lobby(); })))), code, seats,
       el('h3', {}, 'Your survivor'), el('div', { class: 'heroes' }, heroes), el('h3', {}, guest ? 'Level (the host chooses)' : 'Level'), el('div', { class: 'levels' }, levels),
-      el('div', { class: 'row', style: 'margin-top:6px' }, el('p', { class: 'grow soft' }, LEVELS[g.level].tag), guest ? el('p', { class: 'tide' }, 'Waiting for the host to start') : btn(solo ? 'Start' : g.roster.length > 1 ? `Start with ${g.roster.length} players` : 'Start alone', () => g.start(), 'btn go', { 'data-first': '', 'data-k': 'go' })));
+      el('div', { class: 'row launch' }, el('p', { class: 'grow soft' }, LEVELS[g.level].tag), guest ? el('p', { class: 'tide' }, 'Waiting for the host to start') : btn(solo ? 'Start' : g.roster.length > 1 ? `Start with ${g.roster.length} players` : 'Start alone', () => g.start(), 'btn go', { 'data-first': '', 'data-k': 'go' })));
     s.id = 'lobby'; this.show(s, keep ? false : undefined); s.scrollTop = scroll; if (keep) { const f = s.querySelector(`[data-k="${keep}"]`); if (f) f.focus({ preventScroll: true }); }
   },
   gurl: {}, groundURL(i) { if (!this.gurl[i]) { const was = R.li; R.setLevel(i); this.gurl[i] = R.ground.toDataURL(); if (was >= 0) R.setLevel(was); } return this.gurl[i]; },
@@ -2740,7 +2747,7 @@ const App = {
       const slot = [1, 2, 3].find(s => !this.roster.some(p => p.slot === s)); this.roster.push({ id: l.other, slot, name: cleanName(m.name), hero: heroOk(m.hero) ? m.hero : 'vesper', meta: meta(m.meta), link: l }); Snd.play('ok'); return this.syncLobby();
     }
     if (!p) return;
-    if (m.t === 'hero' && heroOk(m.hero) && this.state === 'lobby') { p.hero = m.hero; this.syncLobby(); } else if (m.t === 'meta') p.meta = meta(m.meta);
+    if (m.t === 'hero' && heroOk(m.hero) && this.state === 'lobby') { p.hero = m.hero; this.syncLobby(); } else if (m.t === 'name' && this.state === 'lobby') { p.name = cleanName(m.name); this.syncLobby(); } else if (m.t === 'meta') p.meta = meta(m.meta);
     else if (m.t === 'pick' && this.sim) { this.sim.pick(p.id, m.i | 0); this.tellWaiting(); } else if (m.t === 'reroll' && this.sim && this.sim.reroll(p.id)) this.offer(this.sim.players.find(q => q.id === p.id));
   },
   dropGuest(id) { const p = this.roster.find(p => p.id === id); if (!p) return; this.roster = this.roster.filter(q => q !== p); UI.toast(`${p.name} left`); Net.all({ t: 'toast', text: `${p.name} left` }); if (this.sim) { this.sim.removePlayer(id); this.tellWaiting(); } if (this.state === 'lobby') this.syncLobby(); else this.syncRoster(); },
@@ -2748,6 +2755,7 @@ const App = {
   syncRoster() { for (const p of this.roster) if (p.link) p.link.send({ t: 'roster', players: this.pub() }); },
   syncLobby() { for (const p of this.roster) if (p.link) p.link.send({ t: 'lobby', players: this.pub(), level: this.level, unlocked: this.unlocked, you: p.slot }); if (this.state === 'lobby' && !(UI.cur && UI.cur.id === 'shop')) UI.lobby(); },
   setHero(k) { Save.d.hero = k; Save.write(); const p = this.roster.find(p => p.slot === this.me); if (p) p.hero = k; if (this.role === 'guest') { Net.all({ t: 'hero', hero: k }); UI.lobby(); } else this.syncLobby(); },
+  setName(n) { n = cleanName(n); if (n === Save.d.name && this.roster.some(p => p.slot === this.me && p.name === n)) return; Save.d.name = n; Save.write(); const p = this.roster.find(p => p.slot === this.me); if (p) p.name = n; if (this.role === 'guest') Net.all({ t: 'name', name: n }); else this.syncLobby(); },
   setLevel(i) { this.level = i; this.syncLobby(); },
   metaChanged() { const p = this.roster.find(p => p.slot === this.me); if (p) p.meta = { ...Save.d.meta }; if (this.role === 'guest') Net.all({ t: 'meta', meta: Save.d.meta }); },
   leave(msg) { Net.close(); this.reset(); this.roster = []; this.role = 'solo'; this.state = 'menu'; Snd.music('menu'); this.demo(); UI.menu(typeof msg === 'string' ? msg : null); },
