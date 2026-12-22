@@ -31,13 +31,14 @@ button:hover{background:#c93a44}button:focus-visible{outline:2px solid #f2a93b;o
 (() => {
   'use strict';
   const REPO = '{{REPO}}', BRANCH = '{{BRANCH}}', KEY = 'gravetide.game', $ = id => document.getElementById(id);
-  const SOURCES = [
-    { url: `https://raw.githubusercontent.com/${REPO}/${BRANCH}/game.html` },
-    { url: `https://api.github.com/repos/${REPO}/contents/game.html?ref=${BRANCH}`, headers: { Accept: 'application/vnd.github.raw+json' } }
+  const SOURCES = [ // the API sees a release within a minute but allows 60 requests an hour; the raw link has no such limit but can lag five minutes
+    { url: `https://api.github.com/repos/${REPO}/contents/game.html?ref=${BRANCH}`, headers: { Accept: 'application/vnd.github.raw+json' } },
+    { url: `https://raw.githubusercontent.com/${REPO}/${BRANCH}/game.html` }
   ];
   const say = (t, f) => { $('say').textContent = t; if (f !== undefined) $('bar').style.width = f * 100 + '%'; };
   const versionOf = html => { const m = /<meta name="gravetide-version" content="([\d.]+)">/.exec(html.slice(0, 3000)); return m && /<\/html>\s*$/.test(html) ? m[1] : null; }; // null = not our game, or cut short
   const saved = () => { try { const h = localStorage.getItem(KEY); return h && versionOf(h) ? h : null; } catch { return null; } };
+  const older = (a, b) => { const x = a.split('.'), y = b.split('.'); for (let i = 0; i < 3; i++) { const d = (+x[i] || 0) - (+y[i] || 0); if (d) return d < 0; } return false; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   async function download(src) {
@@ -54,6 +55,7 @@ button:hover{background:#c93a44}button:focus-visible{outline:2px solid #f2a93b;o
   async function run() {
     $("again").hidden = true; const old = saved(), had = old && versionOf(old); say('Checking for updates', .06); let html = null;
     for (const s of SOURCES) { try { html = await download(s); break; } catch (e) { console.warn('Update source failed:', s.url, e.message); } }
+    if (html && had && older(versionOf(html), had)) html = old; // a stale cached copy must not undo an update
     if (html) {
       const v = versionOf(html); let kept = true; try { localStorage.setItem(KEY, html); } catch { kept = false; }
       say(had && had !== v ? `Updated from ${had} to ${v}` : had ? `Version ${v} is up to date` : kept ? `Version ${v} is ready` : `Version ${v} is ready, but this browser won't save it for offline play`, 1);

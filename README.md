@@ -44,7 +44,7 @@ node tools/release.js                        # 1.0.0 -> 1.0.1
 node tools/release.js 1.1.0 "What changed"
 ```
 
-That rebuilds, runs the network test, commits and pushes. Launchers pick it up on their next start. GitHub can take up to about five minutes to serve the new file.
+That rebuilds, runs the network test, commits and pushes. Launchers pick it up on their next start. GitHub usually serves the new file within a minute, and within about five at worst. Launchers never go back to a lower version number, so to undo a release, publish the old code under a higher number.
 
 ## Working on it
 
