@@ -1,0 +1,9 @@
+{
+  "name": "gravetide",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A level-based survivors game for one to four players, in a single HTML file.",
+  "scripts": { "build": "node tools/build.js", "test": "node tools/nettest.js && node tools/simtest.js 2 1,3", "dev": "node tools/serve.js" },
+  "repo": "Pixels341/gravetide",
+  "branch": "main"
+}

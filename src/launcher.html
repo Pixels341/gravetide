@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1416">
+<title>Gravetide launcher</title>
+<style>
+@font-face{font-family:Grave;src:url(data:font/ttf;base64,{{FONT}}) format("truetype")}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#0b1416;color:#f2ead6;font:16px/24px Grave,ui-monospace,Consolas,monospace;-webkit-font-smoothing:none}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center}
+h1{font-weight:400;font-size:64px;line-height:64px;background:linear-gradient(#fff6df 20%,#d9b27a 50%,#b8433a 72%,#571828);-webkit-background-clip:text;background-clip:text;color:transparent}
+#say{min-height:24px;color:#b9c2b0;max-width:520px}
+.bar{width:min(420px,84vw);height:20px;padding:4px;background:#15282b;box-shadow:0 -4px 0 0 #35565a,0 4px 0 0 #35565a,-4px 0 0 0 #35565a,4px 0 0 0 #35565a}
+.bar i{display:block;height:100%;width:0;background:#7fd0bf}
+button{font:inherit;color:#f2ead6;background:#b3303a;border:0;min-height:44px;padding:8px 24px;cursor:pointer;box-shadow:0 -4px 0 0 #6e1f2e,0 4px 0 0 #6e1f2e,-4px 0 0 0 #6e1f2e,4px 0 0 0 #6e1f2e;margin:4px}
+button:hover{background:#c93a44}button:focus-visible{outline:2px solid #f2a93b;outline-offset:6px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Gravetide</h1>
+  <div class="bar" role="progressbar" aria-label="Update progress"><i id="bar"></i></div>
+  <p id="say" aria-live="polite">Checking for updates</p>
+  <div><button id="again" hidden>Try again</button></div>
+</main>
+<script>
+// Fetches the newest game.html from GitHub, keeps a copy for offline play, then becomes the game.
+(() => {
+  'use strict';
+  const REPO = '{{REPO}}', BRANCH = '{{BRANCH}}', KEY = 'gravetide.game', $ = id => document.getElementById(id);
+  const SOURCES = [
+    { url: `https://raw.githubusercontent.com/${REPO}/${BRANCH}/game.html` },
+    { url: `https://api.github.com/repos/${REPO}/contents/game.html?ref=${BRANCH}`, headers: { Accept: 'application/vnd.github.raw+json' } }
+  ];
+  const say = (t, f) => { $('say').textContent = t; if (f !== undefined) $('bar').style.width = f * 100 + '%'; };
+  const versionOf = html => { const m = /<meta name="gravetide-version" content="([\d.]+)">/.exec(html.slice(0, 3000)); return m && /<\/html>\s*$/.test(html) ? m[1] : null; }; // null = not our game, or cut short
+  const saved = () => { try { const h = localStorage.getItem(KEY); return h && versionOf(h) ? h : null; } catch { return null; } };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  async function download(src) {
+    const stop = new AbortController(); let idle = setTimeout(() => stop.abort(), 8000);
+    try {
+      const r = await fetch(src.url, { cache: 'no-cache', headers: src.headers, signal: stop.signal }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
+      for (;;) { const { done, value } = await rd.read(); if (done) break; clearTimeout(idle); idle = setTimeout(() => stop.abort(), 8000); parts.push(value); got += value.length; $('bar').style.width = Math.min(92, 8 + (total ? got / total : got / 3e5) * 84) + '%'; }
+      const html = await new Blob(parts).text(); if (!versionOf(html)) throw new Error('incomplete download'); return html;
+    } finally { clearTimeout(idle); }
+  }
+  function launch(html) { window.GRAVETIDE_LAUNCHER = true; document.open(); document.write(html); document.close(); }
+
+  async function run() {
+    $("again").hidden = true; const old = saved(), had = old && versionOf(old); say('Checking for updates', .06); let html = null;
+    for (const s of SOURCES) { try { html = await download(s); break; } catch (e) { console.warn('Update source failed:', s.url, e.message); } }
+    if (html) {
+      const v = versionOf(html); let kept = true; try { localStorage.setItem(KEY, html); } catch { kept = false; }
+      say(had && had !== v ? `Updated from ${had} to ${v}` : had ? `Version ${v} is up to date` : kept ? `Version ${v} is ready` : `Version ${v} is ready, but this browser won't save it for offline play`, 1);
+      await sleep(had === v ? 350 : 1100); return launch(html);
+    }
+    if (old) { say(`Couldn't reach GitHub. Starting the saved version, ${had}.`, 1); await sleep(1400); return launch(old); }
+    say("Couldn't download the game, and there is no saved copy yet. Check your internet connection and try again.", 0); $('again').hidden = false; $('again').focus();
+  }
+  $('again').onclick = run; run();
+})();
+</script>
+</body>
+</html>
